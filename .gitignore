@@ -1,0 +1,11 @@
+build/
+dist/
+art/*
+!art/.gitkeep
+__pycache__/
+*.pyc
+*.lst
+*.bak
+src/sotd_pp.asm
+cart/*.bin
+tools/harness/harness
