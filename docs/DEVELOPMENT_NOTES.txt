@@ -1,0 +1,996 @@
+SHADOWS OF THE DEEP - Milestone 20.3
+Atari 8-bit + VBXE (FX core at $D640 or $D740), NTSC.  Runs as SOTD.XEX.
+
+Controls
+  Joystick 1   walk (4 directions)
+  Fire         use the armed weapon: sword (thrust; again while out = another
+               thrust) or bow (shoot an arrow);
+               moving puts it away
+  M            automap (M or fire to close)
+  I            inventory (I or fire to close)
+  N            music on / off
+  Space        cast the selected spell        SELECT  next spell
+  OPTION       switch sword / bow (fire uses the armed weapon)
+  H / J        health / mana potion
+  P or START   pause (again to go on)
+  R            read this level's journal pages again
+  Esc          quit (restarts the computer)
+
+Layout
+  src/sotd.s           game source (MADS, run through tools/pp.py for @local labels)
+  src/hw.inc           hardware / VBXE equates
+  tools/palette.py     256-colour palette (128-255 = dimmed copies for fog of war)
+  tools/hero_art.py    heroine sprites as editable character grids
+  tools/tiles.py       procedural crypt tiles
+  tools/build_assets.py  room map, panel, font -> build/*.bin + assets.inc
+  tools/harness/       6502 + VBXE test harness used for automated checks
+  build.sh             rebuild everything (needs python3, Pillow, mads on PATH)
+
+Engine notes
+  Screen: XDL 24 blank + 168 dungeon lines (SR 320) + 24 panel lines.
+  Room: two 512x320 bitmaps in VRAM (clean + display); camera = XDL address,
+  so scrolling is free. Heroine is restored/redrawn by the blitter while the
+  beam is below the panel, so no flicker. Torches flicker by palette cycling.
+
+Combat (Milestone 2)
+  Skeleton Warriors chase when you come near.  Before swinging they glow red
+  and give a warning tone, then lunge.  Three sword hits destroy one; it comes
+  back about ten seconds later once you are out of sight.  Their hit costs 8 HP;
+  you blink and cannot be hurt again for a second.  At 0 HP you return to the
+  start with full health.
+
+Exploration (Milestone 3)
+  Four rooms of the Forgotten Crypt: Entrance Hall, Ossuary (north, through the
+  door), West Chamber and the Vault (east, behind a locked iron gate).
+  Fog of war: black = unexplored, dimmed = seen before, full colour = in sight
+  (about 7 tiles, blocked by walls; creatures and items show only when in sight).
+  Doors open when you walk into them; the gate needs the key from the Ossuary.
+  Gold, potions and keys are picked up by walking over them.
+  Opened doors, collected items and explored areas are remembered between rooms.
+
+Bow, spells and shrines (Milestone 4a)
+  Spells and mana cost: Fireball 5 (damage 8), Heal 6 (+25 HP), Frost 5 (freezes a
+  skeleton for 3 s), Shield 6 (half damage for 8 s), Lightning 8 (6 damage to every
+  skeleton in sight), Reveal 4 (explores 8 tiles around you).
+  You start with Fireball; the Heal spellbook is in the West Chamber.
+  Arm the bow with OPTION; arrows do 4 damage; an arrow bundle (+5) lies in the Ossuary.
+  Potions: health +30 HP, mana +15 MP (a mana potion is in the Vault).
+  Shrines (Entrance Hall, Ossuary): walk into one to make it your checkpoint.
+  The first visit to each shrine also restores HP and MP; later visits only
+  set the checkpoint.  After dying you return to the last shrine with half HP and MP.
+
+Messages
+  Short messages appear across the weapon / spell / item part of the panel for
+  two seconds: pickups, new spells, checkpoints, the locked gate, potions, and
+  'not enough mana' / 'out of arrows'.
+
+Puzzle Chamber (Milestone 4b)
+  A cracked wall at the top of the West Chamber hides a passage: hit it with a
+  Fireball (or cast Reveal near it) and walk through.  The Puzzle Chamber has two
+  alcoves sealed by magic:
+    - light both braziers with Fireball          -> Steel Sword (sword damage 6)
+    - push the stone block onto the floor plate  -> Reinforced Armor (-2 damage taken)
+  Walk into the block to push it one tile.  If it gets stuck, leave the room and
+  come back: the block returns to its place (opened seals stay open).
+
+Memory
+  Game variables now live in the RAM under the OS ROM ($D800-$EFFF), so the OS is
+  switched off while playing; Esc restarts the computer instead of returning to DOS.
+
+New enemies (Milestone 5a)
+  Giant Rat: small and fast; a short warning flash, then a quick bite (4 HP).
+  One sword hit or arrow kills it.
+  Skeleton Archer: hooded, carries a bow.  Keeps its distance, steps sideways to
+  line up with you, glows red while drawing, then shoots an arrow (6 HP) that
+  you can sidestep.  Two sword hits.
+  The sword's upward thrust now also reaches a rat pressed right up against you.
+
+The Forgotten Crypt (Milestone 5b)
+  18 rooms.  Only Fireball is needed (Heal is found in the West Chamber); the
+  Lightning crystal and Reveal-only secrets move to the levels where you get
+  those spells.
+    Entrance Hall (start, shrine) - Ossuary (shrine, key) - Bone Corridor -
+    Rat Warren - Archer Gallery - Chapel of Rest (shrine, behind a gate) -
+    West Chamber (Heal) - Puzzle Chamber (secret) - Vault (behind a gate) -
+    South Stair Hall - Collapsed Passage - Embalming Room (key) -
+    Burial Niches - Sealed Tomb (Mana Amulet, behind a cracked wall) -
+    Guard Room (shrine) - Catacombs (maze, key) - Warden's Crypt -
+    The Descent (stairs down, behind a gate).
+  Three keys, three gates.  Stepping onto the stairs in The Descent ends the
+  level for now ("THE WAY DOWN. CRYPT CLEARED!").
+  The automap now uses 2 x 2 pixels per tile so the whole crypt fits.
+
+Memory
+  Room maps and the explored-tiles record now live in VRAM ($38000-$3FFFF) and
+  are copied in when you enter a room, so more rooms cost no main RAM.
+
+Music (Milestone 5c)
+  A slow D-minor crypt theme (about 17 seconds, looping) on POKEY channels 3 and 4:
+  plucked melody plus a soft bass.  Sound effects keep channels 1 and 2, so they
+  never cut the music.  The tune is written as note names in tools/music.py
+  (python3 music.py also renders build/crypt_theme.wav as a preview).
+
+Cartridge (Milestone 6, step 1)
+  SOTD.CAR  Atarimax 1 MB (8 Mbit) flash cartridge image, CAR type 42, for Altirra
+            (File > Attach Cartridge; it should be detected automatically).
+  SOTD.ROM  the same 1 MB as a raw image for flashing a real Atarimax 8 Mbit cart.
+  SOTD.XEX  still built, and still works under SDX, for quick tests.
+  The game is the same as 5c; this step only changes how it is stored and started.
+  Boot: the cart's bank 0 copies a small loader to page 6, which replays the XEX
+  segments from banks 1-15 (about 3 seconds), then starts the game.  Bank 0's
+  header is copied into bank 127 too, so carts that power up in either bank work.
+  Turn SpartaDOS X / other cartridges off (or remove them) so the game's cart is
+  the one in the slot.  Esc and RESET restart the cartridge.
+  Levels 2-8 will live in banks 16-126 and be copied into VRAM when you take the
+  stairs.  About 15 of the 128 banks are used so far.
+
+Levels from the cartridge (Milestone 6, step 2)
+  Each level is now a package on the cartridge: a 4.4K block of tables (rooms,
+  exits, doors, items, enemies, tile properties and the level's palette) that is
+  copied to $7800-$8935, plus its tile graphics and room maps for VRAM.
+  Bank 16 holds the level directory; level data starts in bank 17.
+  Taking the stairs in The Descent now loads level 2 (about a second of black
+  screen), keeping your health, mana, spells and items.  Level 2 is still a
+  two-room placeholder using the crypt's tiles in a green palette - it is only
+  there to prove the loader; the real Fungal Caverns come next.
+  The XEX holds level 1 only; in the XEX the stairs just show the message.
+  New levels: add a rooms module to tools/levels.py.
+
+Level 2: the Fungal Caverns (Milestone 6a)
+  16 cave rooms on a 4 x 4 grid, grown by tools/cavegen.py from a plan in
+  tools/rooms_caverns.py (seeded, so they never change between builds).
+  New cave art (tools/caves_art.py): boulder walls, packed earth, glowing fungus
+  on the walls (it pulses), hanging roots, red mushrooms and boulders as obstacles.
+  The level's palette and its own theme (slow E Phrygian) load with it.
+  Rooms: Cavern Mouth (shrine) - Dripping Gallery - Mushroom Grove - Glowcap
+  Hollow (Frost spellbook) - Root Tunnels - Spore Pools - Crawler Nest (key) -
+  Fungal Shrine (shrine) - Rot Garden - Mycelium Maze - Bloomroot Hall (behind a
+  gate: Heart of Stone) - Echoing Chasm (key; a cracked wall hides the Hidden
+  Grotto: Heart of Stone) - Queen's Approach (shrine) - Spore Queen's Lair (behind
+  a gate) - The Deep Stair.
+  Heart of Stone: +25 maximum health (up to 200).
+  The Spore Queen (the level's boss) waits in her lair - see 6c.
+  The crypt's hidden wall now shows a fine crack, as a hint to try Fireball.
+
+Line of sight fix (6a.1)
+  Past the 7-tile light radius there is now a one-tile ring: walls there are
+  shown in full, floor is drawn dimmed (remembered, nothing seen on it).  This
+  closes the edge of the light off cleanly - no more single wall blocks left
+  floating in the dark.  The cave generator also smooths out one-tile slivers and
+  nubs of rock and one-tile dead-end pockets.
+
+6a.2: sight, fireball light, harder caverns
+  Sight now stops at walls more strictly: a tile is only seen if the line to it
+  clears both tiles it passes just before it, and a diagonal step never slips
+  between two walls that touch at their corners.  (Tested against an exact
+  line-of-sight check on every floor tile of both levels: about 70% fewer
+  tiles seen past a wall; the few left are lines that just graze a corner.)
+  A flying fireball lights the 3 x 3 tiles around it wherever it goes, past
+  your normal sight - creatures there show up too.  When it goes out, those
+  tiles fall back to remembered (dim).
+  Each level now carries its own enemy stats.  Fungal Caverns vs crypt:
+    Skeleton  18 HP (12), hits 10 (8), faster, shorter wind-up and recovery
+    Rat        same as the crypt (4 HP, bites 4)
+    Archer    12 HP (8),  arrows 9 (6), shoots more often
+  Slain creatures return after 7 seconds instead of 10, and most cave rooms
+  now hold three of them.
+
+6a.3: line-of-sight bugs fixed
+  Two real bugs, both in the 6502 sight code (not the rules):
+  - Each tile's 'parent' (the tile before it on the line from the heroine) is
+    stored as an index; the code tested 'is it the heroine's own tile?' with a
+    sign test, so every tile whose parent index was over 127 skipped the wall
+    check entirely.  That was the source of the stray blocks from the start; the
+    extra ring in 6a.1 added more such tiles, which is why it got worse.
+  - The map offset for 8 rows away overflowed 8 bits in 32-wide rooms
+    (8 x 32 = 256), so the outer ring looked up the wrong tiles there.
+  Checked by dumping the game's explored map: every remembered wall now borders
+  a remembered floor tile.
+
+6a.4: start-up crash fixed
+  Some game variables were never set at start-up, so they began with whatever
+  happened to be in memory at power-on (real machines and Altirra both fill it
+  with leftovers).  Two of them could crash or scramble the screen:
+    fl_n   - the fireball-light list count (new in 6a.2): a junk value made the
+             game 'dim' up to 255 junk tiles, writing all over the screen
+    invreq - the inventory request: a junk value opened the inventory screen
+             on the first frame
+  Now the whole work area under the OS ROM is cleared to zero before the game
+  starts.  The test harness can now fill memory with random junk (RANDRAM=n);
+  the full play-through, the stairs to level 2, N and I all give identical
+  screens with any junk.
+
+6b: Fungal Crawler, Spore Beast and poison
+  Fungal Crawler: a pale grub with mushrooms growing on its back.  Pursues you
+  and bites (3 damage) - and the bite POISONS.  10 HP.
+  Spore Beast: a lumbering walking toadstool.  It closes in, glows red, then puffs
+  a cloud of spores that hangs in the air for 3 seconds.  Standing in the cloud
+  poisons you.  16 HP; it has no bite, so kill it from the side or from range.
+  Poison: the health bar turns green and you lose 1 HP every half second for a
+  few seconds (it never takes your last point).  Heal, a health potion (which you
+  can now drink at full health to cure poison) or touching a shrine cures it.
+  Under the hood: each level now brings its own creature types (behaviour,
+  stats and sprites) and its own sprite graphics, loaded into VRAM at $6A000 with
+  the level; the crypt is unchanged.  The cartridge's level directory moved to
+  bank 32 to leave room for a bigger program.
+  A frame that builds a message banner now skips creature thinking and keeps the
+  sprites where they were for that one frame, so long messages never overrun.
+
+6c: the Spore Queen (boss of the Fungal Caverns)
+  A towering fungus rooted in the middle of the Spore Queen's Lair.  She sleeps
+  until you come near ("THE SPORE QUEEN AWAKENS!"), then rests, glows red to wind
+  up, and attacks, in turn:
+    1. spore rain  - a cloud falls where you stood when she started glowing
+                     (keep moving and it misses)
+    2. spore burst - clouds burst out either side of her, and the blast hurts
+                     (8) and throws back anyone standing close
+    3. spore rain again
+    4. brood       - a Fungal Crawler bursts out of the ground at her feet
+  Below half health she is enraged: shorter rests and wind-ups, two clouds per
+  rain and two crawlers per brood.
+  120 HP.  Sword, arrows and spells all hurt her (Frost does not freeze her).
+  After each wound she shrugs off blows for about a third of a second, so
+  hacking at her point-blank does not pay - hit, step away, dodge, come back.
+  Touching her hurts (6).  When she dies, her crawlers die with her, the spores
+  fade, and the magic seal on the way to the Deep Stair breaks.  The Deep Stair
+  now holds a Heart of Stone, a potion and gold.
+  If you die (or leave the lair) she is back to full health when you return;
+  once slain she stays dead.
+  Under the hood: each level's header names its boss (room, position, seal,
+  sprite, HP); the level generator has a new 'sealed' passage type.  Sprites with
+  nothing in front of them (sparks, spore clouds) skip the column check, and the
+  sprite blit template is no longer copied once per sprite - the busy frames of
+  the fight fit the frame, and every other part of the game got a little faster.
+
+7a: story pages and memory housekeeping
+  Story pages: a page of story opens the game (before the crypt) and another
+  greets each new level as you take the stairs down.  The text comes in a line
+  at a time while the level's music plays; fire hurries it along, then fire
+  again carries on.  Kira, the heroine, is named.  The text for all nine levels
+  and the ending lives in tools/story.py (the ending is shown once the Shadow
+  Sorcerer exists).  Level names: level 8 is now the Obsidian Fortress and level
+  9 the Obsidian Throne.
+  Memory: the program had grown to within 590 bytes of the level data.  Now:
+  - the sight tables (1.5K) and sprite tables (1.25K) live in the RAM under the
+    OS ROM.  The XEX loads them to $9000 and the game copies them up once the
+    OS is switched off (SpartaDOS X may be using that RAM while a file loads).
+  - each boss's code is an overlay: assembled on its own (src/boss_queen.s,
+    against the main program's labels) and loaded with its level from the
+    cartridge to $F400-$FFF0 (3K).  Bosses still to come cost the main program
+    nothing.
+  - story pages also load with their level (to $C000, the automap's scratch).
+  The program now ends at $659C (was $75B1): about 4.6K free below the level
+  data, plus 1K spare under the ROM.  Sprite tables now sit on page boundaries,
+  which also made the sprite code a little quicker.
+  When started from the cartridge, level 0 now loads from the cartridge as
+  well (with its boss code and story page), like every other level.
+  Build: build.sh now also writes build/sotd.lab, turns it into
+  build/main_syms.inc (tools/make_syms.py) and assembles the overlays
+  (tools/build_ovl.sh, listed in build/overlays.txt).
+
+7a.1: storybook font
+  The story pages now use their own font (tools/story_font.py): a proportional
+  book hand with heavy-stemmed, serifed capitals and a full lower case, in gold
+  lit from above with a drop shadow.  Each page opens with an illuminated
+  initial - the first letter, doubled, on a red ground in a gold frame - and the
+  title sits between flourishes.  The text block is centred on the page.
+  The font and the initials live in VRAM at $7D000 (9K, above the level tiles,
+  loaded once at start-up); the rest of the game keeps its small capitals.
+  The story text in tools/story.py is now written in ordinary mixed case.
+
+7b: level 3, the Sunken Ruins
+  The drowned old city: 16 hand-built rooms in slate-blue stone, with tide-
+  stained walls, sea-green weed, puddled slabs and a great deal of water.
+  Take the caverns' Deep Stair to get there (or use SOTD_RUINS_TEST.CAR, which
+  starts in the ruins - press 6 there to learn Frost, since a fresh test game
+  only knows Fireball).
+  Water:
+  - Still water (dark, calm) is a wall to walk into, but arrows, spells and
+    enemy arrows fly over it.  Frost cast across it freezes every tile it
+    passes: an ice path.  The ice holds while Kira stands on it; once she is
+    off, it cracks after 3 seconds and melts a second later.
+  - Push a stone block into still water and it sinks for good: its top is a
+    stepping stone from then on (the room remembers).  A second block can be
+    pushed over a sunk one into the next tile of water.
+  - Rushing water (bright, foaming) can't be frozen or filled.  It is crossed
+    by bridges, and by drawbridges: pull the room's lever (walk into it) or push
+    a block onto its plate and the whole drawbridge comes down, for good.
+  - Walking into water the first time in a room tells you which kind it is.
+  Rooms: Flooded Stair - Canal Walk (Frost the canal) - Fallen Colonnade (a
+  block for the channel; door up to the Drowned Shrine: shrine + key) - Sluice
+  Hall (lever and drawbridge) - Great Cistern (the hub: the Shield spellbook on
+  the island; the Library of Tides above, with a crack worth a Fireball; the
+  gate down needs the key) - Tide Gate (block onto plate lowers the bridge) -
+  Temple Nave (shrine) - Bathhouse (light both island braziers with Fireballs
+  across the bath; the seal opens to the Treasury) - Hall of Kings (two blocks
+  bridge the moat, or Frost it) - Sunken Garden (optional) - Gatehouse (Frost
+  out to the lever on its rock) - The Deep Steps (the stairs on).
+  Treasure: the Shield spellbook, a Heart of Stone in the Treasury, and the
+  usual potions, mana, gold and arrows.
+  Its stairs still say "to be continued".
+
+7c: the ruins' creatures and music
+  Drowned Guardian: a knight in rusted, weed-hung plate, eyes glowing through
+  the visor.  Slow, but 26 HP and a 12-point blow; its wind-up (the red glow)
+  is long, so step back and come in after the swing.  Guardians take most of
+  the skeletons' places in the ruins.
+  Lurker: something long and green lives in the water.  Under the surface only
+  a pair of eyes and a ripple show.  Come near and it rears up (the red glow is
+  your warning), bites anyone within reach of the bank, then stays up for about
+  a second - that is when sword, arrows or spells can hit it - before it dives
+  again.  It can't be hit while under water.  Hitting or freezing it sends it
+  back down.  Watch for them beside ice paths and along narrow banks.
+  Music: the ruins have their own theme, a rolling A-dorian 6/8 like water
+  lapping on stone.
+
+7d: diagonal attacks
+  Sword, bow and the bolt spells (Fireball, Frost) now go eight ways.  Hold the
+  stick diagonally as you press fire (or Space to cast) and Kira thrusts, shoots
+  or casts on the diagonal: SW, SE, NW, NE.  With the stick let go, she attacks
+  the way it last pointed - so after walking diagonally, a stand-and-fire still
+  goes on the diagonal.
+  - Diagonal thrusts have their own poses and a diagonal blade; the hit box
+    follows the blade.  Enemies hit on a diagonal are knocked back diagonally.
+  - Arrows have diagonal sprites; Fireball and Frost (round) simply fly at 45
+    degrees.  Diagonal shots travel a little faster across the ground (they
+    move a step on both axes each frame).
+  - Frost on a diagonal freezes the water tiles it crosses, so ice paths can
+    run diagonally too (corner to corner - Kira walks them in steps).
+  Walking and standing still are still four-way.
+
+7d.1: fixes
+  - Each level now carries its own tune whatever its place in the cartridge, so
+    the ruins test cart plays the ruins' theme (it played the crypt's: the
+    tune was chosen by level number, and the test cart has the ruins first).
+  - The Lurker's bite is now something you see: after its red wind-up it throws
+    its head at Kira, jaws wide, for a fifth of a second, and only that lunge
+    can hurt - and only if it actually reaches her.  Its reach is a little
+    shorter than before.  (It never fired anything; the old bite simply had no
+    animation, which is why the damage felt random.)
+
+8a: Level 4, the Abandoned Mines
+  Past the ruins' Deep Steps lies the fourth level: 16 rooms of timbered
+  tunnels, rails and ore, in rust and charcoal.  Its own code (carts, steam,
+  bats) is loaded with the level, like a boss.
+  - Shafts: dark drops across the tunnels.  Walls to Kira, open to arrows and
+    spells.  Push a mine cart or a stone block into one and it fills, for good.
+  - Mine carts: walk into a cart along its rails and it rolls away from you to
+    the end of the line.  Off the end into a shaft, it fills that tile.  Into a
+    cracked wall, it smashes it open.  Anything standing on the rails is knocked
+    flat (20 damage).  If you stand in its way, it stops.  A cart only moves
+    along its rails (push it from one end).  Leaving the room before it lands
+    puts it back where it started.
+  - Two-wide shafts: send the cart in first, then push the room's block along
+    the rails, over the wreck and into the second tile.
+  - Steam vents: grates in the floor that blow on a beat.  A thin wisp is the
+    warning; then a plume that scalds (6 damage) and throws you back.
+    Neighbouring vents take turns.  With Shield up you can walk straight
+    through.
+  - Crystals: Lightning charges them.  Charge every crystal in a room to break
+    its seal, or to lower a drawbridge across a shaft.
+  New creatures:
+  - Cave Bat: fast and erratic, and it flies over shafts and water.  It bites
+    (4) and flutters off before coming back.  Only 4 HP.
+  - Mine Golem: rock and ore, slow but heavy (30 HP, 14-point blow, a long red
+    wind-up).  Hit it after it swings.
+  Rooms: Mine Entrance (shrine) - Ore Sorting Hall (a cart for the shaft) -
+  Steam Gallery (up to the Foreman's Office: the Lightning spellbook and the
+  key) - Rail Junction (the hub: send its cart up into the cracked wall for the
+  Hidden Storeroom and a Heart of Stone; down to the Flooded Shaft's island
+  shrine) - Crystal Works (two crystals break the seal) - Collapsed Drift (a
+  crystal lowers the bridge) - Lift Chamber (cart, then block) - Deep Workings
+  (the key's gate) - Pump Room (cart, then block; the Ventilation Shaft above
+  is optional) - Iron Gate Hall (two crystals, shrine) - The Forge - The Descent.
+  For now the mines use the caverns' tune and the Forge is empty.  The mines'
+  own music and the Iron Guardian come in 8b.
+  Test cart: SOTD_MINES_TEST.CAR starts at the Mine Entrance.  Press 6 to learn
+  all spells (Lightning included) for testing.
+
+8a.1: fixes
+  - Pushing a block along mine rails no longer tears them up: the rails are
+    still there when it moves off (or sinks into a shaft).  Before, a block
+    pushed down the line and into the shaft left a gap the cart couldn't cross.
+  - A cart now rolls over a filled shaft tile like rails.  So in the two-wide
+    shafts (Lift Chamber, Pump Room) the order no longer matters: block first
+    then cart, or cart first then block.
+  - The timber props no longer glitch when Kira walks behind them.  The game
+    was laying the crypt's stone column over them as the "in front of her"
+    layer; it now uses the props' own shape.
+
+8b: the mines' music, the Iron Guardian, and equipment tiers
+  Music: the mines have their own theme, a G-minor tune over a pick-and-hammer
+  bass.
+  The Forge (room 14) is now the Iron Guardian's hall: an open floor with four
+  steam vents, and the way on to the Descent sealed until it falls.
+  The Iron Guardian: a walking furnace in riveted plate (120 HP).
+  - It plods after Kira, winds up (glows red) and slams the floor.  The slam
+    hits hard (12) and throws her back if she is close; walking into it hurts
+    too.  Below half health it is quicker, and every third slam brings bats
+    down from the roof.
+  - Sword, arrows and spells glance off its iron (after a few wasted blows the
+    banner suggests Lightning).
+  - Lightning overloads it: it stands crackling blue for a few seconds (shorter
+    once enraged), takes the bolt's damage, and feels every blow.  Hit it as
+    often as you can, then back off when the blue fades.  Expect about four
+    overloads with the steel sword.
+  - While it is awake and Kira is too short of mana to cast Lightning, the
+    forge's heat trickles mana back (1 point a little under every half second
+    until she can cast again), so the fight can always be won.
+  - Its fall opens the seal.  The Descent beyond holds the Reinforced Armour.
+  Equipment tiers:
+  - Armour now comes in three tiers, and each takes a flat amount off every
+    blow (but every blow does at least 1): Leather (start) 0, Reinforced 3,
+    Enchanted Chainmail 6.  Reinforced Armour has moved from the crypt's
+    Puzzle Chamber (now a potion) to the Descent, behind the Iron Guardian.
+    The chainmail comes with level 6.
+  - Amulets: the crypt's amulet is now the Small Amulet (max mana 30).  A Large
+    Amulet (max mana 45) comes with level 5 and replaces it.
+  - Armour and amulets only ever go up a tier.  The inventory screen (I) shows
+    each by name with its value.
+  Test cart: SOTD_FORGE_TEST.CAR starts at the Forge's door.  A test game has
+  only the iron sword and no Lightning: press 6 to learn all spells, then
+  pick Lightning.
+
+8b.1: sounds
+  - The steam vents no longer thump.  Their sound was a low noise burst, and
+    with four vents taking turns it kept thumping round the Forge after the
+    Iron Guardian fell.  Vents now give a short, soft hiss, and only when Kira
+    is near the one that blows.
+  - Finding a spellbook or a piece of equipment (sword, armour, amulet, Heart
+    of Stone) plays a quick fanfare (C-E-G and a held high C, with a harmony
+    under it) instead of the ordinary pickup blip.  Keys, gold, potions and
+    arrows keep the blip.
+
+8b.2: no hanging notes on room changes
+  - Building a new room takes several frames, and the music and sound effects
+    weren't updated during them, so whatever note was sounding hung on until
+    the room appeared.  The game now hushes both the moment a room change
+    starts; the tune picks up again with its next note.
+
+9: Level 5, the Crystal Grotto
+  Past the mines' Descent: 16 rooms of violet stone and living crystal over a
+  starlit abyss, with its own chiming theme.  Here Kira learns Reveal and finds
+  the Large Amulet.
+  - Light beams: a room's source crystal shines a beam across the floor.
+    Mirrors turn it; walk into a mirror to turn it the other way.  Walls and
+    blocks stop the beam (push blocks out of its path); it shines straight
+    across the abyss.  When the beam lights a room's receptor, its seal opens
+    for good.  If you leave, the mirrors go back as they were (an opened seal
+    stays open).
+  - Bridges of light: some of the abyss hides a walkway only Reveal shows.
+    Cast Reveal in the room and the bridges appear, and stay.  Walking into
+    the abyss gives a hint, once per room.
+  - Crystal Wisp: a floating light that keeps its distance and shoots crystal
+    bolts (8 damage).
+  - Crystal Guardian: a knight of crystal with a great faceted shield.  Sword
+    blows from the front glance off, and arrows and spells that hit its front
+    come back at Kira (arrows as arrows, spells as crystal bolts).  Strike it
+    from the side or the back.  A frozen Guardian can't turn anything; Lightning always gets through.
+  Rooms: Grotto Mouth (shrine) - Glittering Hall - Prism Chamber (one mirror)
+  - Hall of Echoes (the hub) - Reliquary of Sight (the Reveal spellbook; the
+  Shard Garden beyond is optional) - Starfall Abyss (a hidden bridge) - Mirror
+  Gallery (two mirrors and a block) - Abyssal Span (a hidden path that turns)
+  - Crystal Vault (the key) - Amulet Sanctum (two mirrors; the Large Amulet
+  behind the seal) - Guardian Gallery - Moonwell (shrine) - Gate of Facets
+  (the key's gate) - Final Prism (three mirrors, a block and a hidden bridge)
+  - The Descent.
+  The Large Amulet (max mana 45) replaces the Small one.  The inventory shows
+  each armour and amulet tier with its own picture (Enchanted Chainmail's is
+  ready for level 6).
+  Test cart: SOTD_GROTTO_TEST.CAR starts at the Grotto Mouth.  Press 6 for all
+  spells (Reveal is the last one).
+
+10a: Level 6, the Burning Depths
+  Past the grotto's Descent: 16 rooms of black basalt and ash over rivers of
+  lava.  (For now it borrows the mines' tune; its own music and the Flame
+  Serpent come in 10b.)
+  - Lava is the depths' water.  It's a wall to Kira but open to arrows and
+    spells.  Frost cools it to a black crust for a while (it cracks red just
+    before it melts back), and a block pushed in makes a lasting stone step.
+    Fast-flowing lava can't be cooled.  Walking into lava gives a hint, once a
+    room.
+  - Stone slabs over the lava hold Kira once.  A slab cracks as she steps on
+    it and falls into the lava a moment after she steps off, so keep going.  A
+    slab never falls if it's her only way off the one she's on, so she can't be
+    stranded.  Leaving the room puts the slabs back.
+  - Lava tides: in some rooms the lava starts to rise soon after Kira comes in
+    ("THE LAVA IS RISING!") and creeps across the floor a column at a time.
+    Molten floor burns (6 damage) and throws her onward; outrun it to the far
+    exit.  Leaving the room resets it.
+  New creatures (both are creatures of fire: Fireball can't hurt them, and
+  Frost does double damage):
+  - Fire Imp: quick, keeps its distance and spits fire bolts (8).
+  - Lava Beast: a slow, heavy brute of cooling rock (32 HP, 16-point blow).
+  Rooms: Ashen Gate (shrine) - Cinder Hall - Frost Crossing - Slab Walk -
+  Obsidian Vault (the key) - Ember Hub - Tide Gallery (a lava tide) -
+  Smoldering Shrine - Cooling Pools (Frost or blocks) - Ember Chapel (optional:
+  a Heart of Stone) - Magma Falls - Beast Den - Gate of Ash (the key's gate) -
+  Long Tide (a second tide, the long way) - The Caldera (the Flame Serpent's
+  lair, empty for now) - The Descent (the Enchanted Chainmail).
+  Test cart: SOTD_DEPTHS_TEST.CAR starts at the Ashen Gate.  Press 6 for all
+  spells.
+
+10b: the Depths' music and the Flame Serpent
+  Music: the Burning Depths have their own theme, a pounding E-phrygian bass
+  under a wailing line.
+  The Caldera (room 14) is the Flame Serpent's lair: four lava pools, and the
+  way on to the Descent sealed until it is slain.
+  The Flame Serpent (120 HP):
+  - It lives under the lava.  Bubbles show which pool it's about to come up in;
+    it rears up, spits fire bolts at Kira (its jaws glow open just before), then
+    dives and comes up somewhere else.  Touching its head hurts (10).
+  - Only its head, out of the lava, can be hurt: sword it from the pool's edge,
+    or use arrows, Frost or Lightning.  It's fire: Fireball does nothing and
+    Frost does double.
+  - Frost a pool and it can't surface there while the crust lasts, so you can
+    choose where it comes up.  (If every pool is crusted it waits under.)
+  - Below half health it stays up for less, spits three bolts in a fan, and
+    each dive splashes the pool's shore with molten rock for a few seconds.
+  - It glows, so you can see it even outside Kira's light.
+  - Its death opens the seal; the Enchanted Chainmail waits in the Descent.
+  Test cart: SOTD_CALDERA_TEST.CAR starts at the Caldera's door.  Press 6 for
+  all spells.
+
+11: Level 7, the Sorcerer's Labyrinth (and the Runic Sword)
+  Past the Burning Depths' Descent: 16 rooms of purple slate cut with glowing
+  cyan runes, with its own eerie theme in 3/4.
+  - Teleport pads: rings of light in pairs (cyan, purple or gold).  Step on one
+    and you appear on its twin in the same room.  Step off before it works
+    again.  (There's a short pause while the room redraws, as with a door.)
+  - Force barriers and crystal switches: cyan barriers start standing, magenta
+    ones start down.  Walk into a crystal switch, or shoot it with an arrow or a
+    spell, and every barrier in the room swaps: standing ones drop, dropped ones
+    rise.  The switch's orb shows which colour is standing.  A switch won't swap
+    if a barrier would rise where Kira stands.  Leaving the room resets them.
+  - Illusory walls: some walls aren't really there.  Walk into one and you pass
+    straight through (it's dark while you're inside it).  Reveal shows them for
+    good.
+  New creatures:
+  - Shadow Spirit: drifts straight through walls toward Kira, chills her with a
+    touch (10) and drifts off before coming back.
+  - Dark Mage: keeps its distance and casts bolts (8).  When Kira gets close it
+    blinks away to another part of the room in a flash.
+  The Runic Sword (10 damage, the best blade in the game) waits in the Runic
+  Vault, an optional room off the Switchback: a switch and a cyan barrier, a
+  pad hidden behind an illusory wall, then a second switch to drop the magenta
+  barrier on the inner vault.  It's guarded by a mage and two spirits.  (Each
+  part of the vault has its own switch, so you can always get back out.)
+  Rooms: Labyrinth Gate (shrine) - Hall of Runes - Twin Circles (a wall with no
+  door) - Prism of Force (the first barrier) - Hub of Echoing Steps - Hall of
+  False Stone (an illusory wall) - Hidden Study (the key) - Spirit Gallery -
+  Teleport Maze (four sealed cells, three pairs of pads) - Shrine of Stars -
+  Switchback (swap, cross, swap again) - Runic Vault (optional) - Mage Court -
+  Gate of Runes (the key's gate) - Sorcerer's Approach - The Descent.
+  Also: the crust Frost makes on lava now looks like cooled black rock with a
+  glowing rim and seams, rather than a hole.
+  Test carts: SOTD_LABY_TEST.CAR starts at the Labyrinth Gate;
+  SOTD_VAULT_TEST.CAR starts in the Runic Vault.  Press 6 for all spells.
+
+12: Level 8, the Obsidian Fortress (and the Knight Captain)
+  Past the Labyrinth's Descent: 16 rooms of black glass, grey flagstones and
+  crimson banners, with a grim D-minor march.  It's a gauntlet that mixes
+  things Kira has met before (blocks and plates, braziers, a moat to freeze or
+  fill, a locked gate and its key, force barriers and their switch) with two
+  new traps:
+  - Arrow slits: in a wall face (shooting down at the floor) or in the side of
+    a wall (shooting across).  Each one shoots on its own beat, about every two
+    seconds, so a run of them makes lanes you can time.  A Shield now turns
+    enemy arrows aside completely.  This works everywhere, so archers in
+    other levels are affected too; crystal and magic bolts still get through
+    at half damage.
+  - Spike floors: rows of holes in the flags.  Step on one and every spike
+    floor in the room clicks and trembles, rises a moment later (8 damage if
+    you're standing on it), stays up for about a second, then sinks and rests
+    for a while before it can rise again.  Run across a short stretch.  For a
+    wide one, step on the edge, step back, and cross while the spikes rest.
+  Obsidian Knights (30 health, a heavy 16-damage swing):
+  - The first blow lands.  After that the knight keeps its shield up and turns
+    blows and shots from the front.  A one-time hint explains this: "BLOCKED!
+    STRIKE AFTER IT SWINGS".
+  - It's open while it swings and while it recovers afterwards.  Blows from
+    the side or behind, Lightning, and anything that hits it while frozen
+    always land.  (Frost from the front is turned too.)
+  The Knight Captain (the boss, 100 health), in the Captain's Hall, with two
+  knights at his side:
+  - He plods after Kira behind a tower shield that turns every blow and shot.
+    When he's close he raises his great blade (he glows red) and cleaves all
+    round him for 14 damage.  Back off.
+  - After the cleave he's spent for a moment, with his shield hanging low.
+    That's the only time a blade or an arrow gets through, so step in and
+    strike.
+  - Lightning gets past the shield and staggers him, which opens him up the
+    same way.
+  - Below half health he's quicker and calls one more knight.  His fall opens
+    the seal to the Descent, and the stairs lead on.  (Level 9, the Obsidian
+    Throne, comes next.)
+  Reward: a Heart of Stone (+25 max health) in the Treasury, an optional room
+  off the Spike Court.  Push the block onto the plate.  The Brazier Vault (off
+  the Barbican) holds supplies.  Light both braziers.
+  Rooms: Gatehouse (shrine) - Outer Bailey - Arrow Gallery - Barbican (one
+  switch: down, or into the vault) - Brazier Vault (optional) - Spike Court -
+  Treasury (optional) - Great Hall - Moat Hall (freeze it or push the block
+  in) - Chapel (shrine) - Armoury (the key, behind a barrier; its switch stands
+  in a spike floor) - Gauntlet Run (barrier, spikes and crossfire) - Barracks -
+  Captain's Gate (the key's gate) - Captain's Hall - The Descent.
+  Test carts: SOTD_FORTRESS_TEST.CAR starts at the Gatehouse, and
+  SOTD_CAPTAIN_TEST.CAR at the Captain's Gate, just above his hall.  Both lay
+  out the Runic Sword, Enchanted Chainmail and Large Amulet beside the start,
+  so the gear is close to what you'd have by now.  Press 6 for all spells.
+
+12.1: fix - a room's map loaded with a stretch of wrong tiles
+  The routine that copies a room's map out of video memory lost track of its
+  place when the map crossed a 4K boundary in video RAM.  The 31 tiles after
+  the boundary came out as leftovers from an earlier room, and saving the
+  room (blocks, ice, revealed paths) wrote the error back.  In the Fortress,
+  this walled off the floor below the Gauntlet Run's barrier.
+  One room in every level sat across that boundary, so this was an old bug:
+  Crypt: Burial Niches.  Caverns: Rot Garden.  Ruins: Temple Nave.
+  Mines: Pump Room.  Grotto: Guardian Gallery.  Depths: Ember Chapel.
+  Labyrinth: Shrine of Stars.  Fortress: Gauntlet Run.
+  In some rooms the bad stretch fell mostly in wall, so it went unnoticed.
+  Stray floor or wall tiles left over from another room are a likely cause of
+  the "teleported two squares south" moment in the Grotto.
+
+12.2: fix - trapped below a barrier in the Fortress
+  Barriers go back to their starting state when you leave a room.  In the
+  Gauntlet Run and the Barbican the only switch was on the far side, so
+  coming back the other way left you stuck.  Both switches are now set into
+  the wall beside the barrier, so you can strike them from either side.
+  (Gauntlet Run: just right of its barrier.  Barbican: in the wall over the
+  way down.)
+  Leaning on a switch (here and in the Labyrinth) now swaps it once, instead
+  of every third of a second for as long as you keep pushing.
+
+13: Level 9, the Obsidian Throne, the Shadow Sorcerer, and the ending
+  The last level is a short climb: 8 rooms, then the Throne Room, with a slow
+  E-minor dirge.  Knights, skeletons and archers are all at their toughest
+  here, and the Fortress's arrow slits and spike floors return.
+  Rooms: The Winding Stair (shrine) - Hall of Wards - The Kings' Hoard
+  (optional: gold on islands in a spike floor) - The Spike Bridge - The Shadow
+  Gallery - The Antechamber (the last shrine, with potions and mana) - The
+  Throne Room - The Way Up.
+  The Shadow Sorcerer (240 health since 13.1):
+  - He wakes as you approach and hovers by his throne behind a ward of one
+    colour.  The message bar names it each time a new one rises:
+      red ward   - a Fireball breaks it
+      blue ward  - Frost breaks it
+      gold ward  - Lightning breaks it
+    Everything else is turned, including blades, arrows and the wrong spell.
+    Every few wasted hits he reminds you which ward is up.
+  - A broken ward leaves him open for about 2.5 seconds (about 2 in his second
+    form).  Strike him with anything then.  After that a new ward of a
+    different colour rises.
+  - He casts in turn:
+      - a fan of 3 bolts at you
+      - a blink to another part of the hall (never while he's open)
+      - a call for 2 skeletons (he keeps no more than 2 at a time)
+  - At half health he rises as a horned shadow.  He becomes faster, his fans
+    grow to 5 bolts, and he adds rings of 8 bolts all around him.
+  - While you fight him with little mana left (under 12), it slowly trickles
+    back so you can't be stranded without the spell you need.
+  - When he falls, his skeletons crumble and the wall beside the throne opens.
+    Take the stair in the Way Up.
+  The ending: three story pages ("The Light Returns", "The Long Climb",
+  "Morning"), then a credits page with your play time (h:mm:ss) and gold.
+  Fire after the credits restarts the game.  The words are all in
+  tools/story.py (ENDING and CREDITS) if you want to change them.
+  Other changes:
+  - The game now keeps a play timer, which starts at a new game and shows on
+    the credits.
+  - The story font has figures (0-9).
+  - A level can now carry 7 pieces in the cartridge instead of 6 (the final
+    level carries the ending pages).
+  Test carts: SOTD_THRONE_TEST.CAR starts at the Winding Stair, and
+  SOTD_SORCERER_TEST.CAR at the Antechamber next to the Throne Room.  Both lay
+  out the Runic Sword, Enchanted Chainmail and Large Amulet beside the start.
+  Press 6 for all spells; you'll need Fireball, Frost and Lightning.
+  Known: when the shadow form fills the hall with bolts, a frame is
+  occasionally dropped (about 1 in 100).
+
+13.1: a harder Sorcerer, quicker knights
+  - The Shadow Sorcerer now calls archers instead of skeletons.  Every third
+    call (the second one first), one of the two is a knight instead.  He
+    still keeps no more than two at a time.  His health is up from 200 to 240.
+  - Obsidian Knights move 1.5 times as fast everywhere: in the Fortress,
+    in the Throne, and the one the Captain calls.
+
+14: gold is worth something - shrine offerings
+  - Walk into any shrine and, after the usual checkpoint (and the first-time
+    healing), the Shrine Offering opens.  For gold, the shrine provides:
+      Healing potion   30 gold   (you can carry up to 9)
+      Mana potion      30 gold   (up to 9)
+      10 arrows        15 gold   (up to 99)
+      Leave
+    Up and down choose and fire offers.  You hear a click if you can't afford
+    it or can't carry more.  The screen shows how many of each you have, and
+    your gold.  To make another offering, step away from the shrine and walk
+    back in.
+  - Dying asks an offering too: a quarter of your gold, but never less than
+    10.  The shrine brings you back with "THE SHRINE TAKES ITS OFFERING".
+  - If you die with less than 10 gold, there's no coming back.  A page reads
+    "You don't have enough gold for an offering.  Your quest is over."  Fire
+    then restarts the game.
+  - There are about 400 gold in the game (40 piles of 10), and the purse
+    still holds 255 at most.
+  - The offering screen and the ending's code moved into spare RAM under the
+    OS ROM, to make room in the main program.
+
+15: the title screen (15.1: the picture and the prompt sit higher, clear of
+    the bottom lines some screens hide)
+  - At power-on, and again after the credits or "Your quest is over", the
+    game shows its title: Kira with her torch at the crypt mouth, with
+    "Shadows of the Deep" in gold and a blinking "Press Fire to Begin" (19.1).  The
+    crypt's music plays.  Fire goes on to the opening page.
+  - The picture is tools/title_src.png.  tools/title.py scales it to the
+    320 x 200 view and gives it its own 256 colours, set in the story
+    font.  To use a different picture, replace that PNG and rebuild.
+  - It loads with the other boot data into the room bitmap's VRAM, which is
+    free until the first room is drawn.  So it costs no RAM, but adds about
+    65K to the cartridge and the XEX.
+  - The full-screen view reuses the panel's display lines, pointed into the
+    picture.  The game's view and colours are put back when you press fire.
+
+15.2: one offering shrine a level, Leave first
+  - Only the first shrine of each level takes offerings, and its crystal
+    burns gold instead of cyan.  Every other shrine is a checkpoint (and
+    heals you once) as before.  The offering shrines:
+      The Forgotten Crypt: Entrance Hall
+      The Fungal Caverns: Cavern Mouth
+      The Sunken Ruins: Flooded Stair
+      The Abandoned Mines: Mine Entrance
+      The Crystal Grotto: Grotto Mouth
+      The Burning Depths: Ashen Gate
+      The Sorcerer's Labyrinth: Labyrinth Gate
+      The Obsidian Fortress: Gatehouse
+      The Obsidian Throne: The Winding Stair
+  - The offering screen now lists Leave first, and the cursor starts on it.
+    A fire press you meant for a fight only closes the screen.  Move down to
+    reach the wares.
+
+15.3: fix - the Teleport Maze's violet and amber pads did nothing
+  The labyrinth found its pads by assuming the three pad tiles were
+  numbered one after another.  They weren't, so only the cyan pair worked.
+  In the Teleport Maze, that meant the violet pads (middle column to the
+  north-west room) and the amber pads (north-west room to the south-west
+  room and the way to the Shrine of Stars) did nothing.  It now checks each
+  pad tile by name.  The Mage's blink (which avoids landing on pads) had
+  the same mistake and is fixed too.
+
+16: a harder game, the stairs back up
+  Music
+  - The tune no longer hangs on a held note while the next level loads.
+    Both music channels are silenced before the load starts.
+  Potions and gold
+  - Each level has half the healing and mana potions it had (every other
+    one is gone).
+  - Kira carries at most 5 of each potion and 150 gold.  Walk onto one she
+    has no room for and it stays on the floor ("You cannot carry any
+    more", said once).  The offering shrines stop at 5 potions too.
+  Creatures
+  - Rats are a third faster (1.75 pixels a frame, was 1.3).
+  - The poison crawlers of the Fungal Caverns now live on every level from
+    the Caverns down (16.1: none in the Crypt).  Rats (and below the
+    Crypt, crawlers) have been added to most rooms that had space (up to
+    the 3-creature limit), placed away from the doorways.
+  - The boss arenas get crawlers: two in the Caverns, Mines and Depths
+    arenas, one in the Fortress (with its two knights) and one in the
+    Throne room (the Sorcerer still needs room to summon).
+  Lava
+  - Molten floor from a rising lava tide (the Burning Depths) burns for 30,
+    five times as much.  Armour still takes its share off.
+  Rewards are won
+  - Weapons, armour, hearts and amulets appear only when the room's first
+    creatures are all dead (in a boss arena, the boss too).  "The room is
+    clear: a reward!", a sparkle and the fanfare mark it.  Creatures that
+    come back later don't hide it again.  A room with no creatures (the
+    rooms past a boss) shows its reward at once.
+  - The two reward rooms that had no guards now have two each: the Steel
+    Sword's Puzzle Chamber in the Crypt (two skeletons) and the Mines room that
+    now holds the Silver Sword (bat and golem).  The Scale Mail room in the
+    Depths gets a second imp.
+  Hearts and the new gear
+  - Only two Hearts of Stone remain: the Fungal Caverns' Hidden Grotto and
+    the Obsidian Fortress's Treasury.  Three old heart rooms now hold gold:
+    the Caverns' Bloomroot Hall, the room past the Spore Queen and the
+    Sunken Ruins' Treasury.
+  - The Silver Sword, damage 8 (between Steel 6 and Runic 10), in the
+    Abandoned Mines' Hidden Storeroom, where a heart was.
+  - Scale Mail, defence 4 (between Reinforced 3 and Chainmail 6), in the
+    Burning Depths' Ember Chapel, where a heart was.
+  - Weapons and armour never step down: a lesser one found later is
+    ignored.
+  The Sunken Ruins' Tide Gate
+  - The floor plate is now on the room's bottom row and the block starts
+    mid-room.  Whatever row the block is pushed to, it can still be pushed
+    down to the bottom row and along to the plate.  If it gets jammed in a
+    top corner anyway, leave the room and come back: an unsolved block goes
+    back to where it started.
+  Going back up
+  - From the second level on, Kira arrives on a stair up (lit steps).
+    Step off it, then walk back onto it to climb to the level above.  She
+    comes out on that level's stair down.  Step off and back on to descend
+    again.
+  - Each level is kept as she left it: doors and gates opened, items taken,
+    puzzles solved, shrines used, rewards won and bosses beaten.  The story
+    page shows only the first time you reach a level.  The automap of a
+    level you go back to starts blank again.
+  - Your checkpoint moves to the stair you arrived on.
+  - This needs the cartridge: SOTD.XEX holds only the Crypt.
+  Test cartridge
+  - SOTD_STAIRS_TEST.CAR is the full game, starting next to the Crypt's
+    stair down, for trying the stairs both ways.
+  Room for it
+  - The level block's exit and spawn tables were trimmed to what the
+    levels use (48 exits, 64 spawns).  That frees the space where the new
+    code lives ($8B00-$8F49, between the level block and the MEMAC window).
+    Each level's kept state uses 256 bytes of VRAM at $3F000.
+
+17: tension and secrets
+  Heartbeat
+  - Below a quarter of her health, Kira's heart thumps (about one beat a
+    second) and the health bar flashes white with each beat.  It stops as
+    soon as she heals above a quarter.
+  Ambushes
+  - Some rooms are ambushes.  The first time Kira walks in, every way out
+    is barred by a sealed gate ("Ambush! The way out is sealed").  The gates
+    open when the room's creatures are all dead ("The way out opens").  A
+    room you have won stays open.  If she falls there, she comes back at her
+    checkpoint, and the ambush waits for her.
+  - The ambush rooms (only rooms with no water and creatures she can reach
+    and kill; none in the Sunken Ruins):
+      The Forgotten Crypt: South Stair Hall
+      The Fungal Caverns: Root Tunnels, Spore Pools
+      The Abandoned Mines: Crystal Works, Ventilation Shaft
+      The Crystal Grotto: Reliquary of Sight, Crystal Vault
+      The Burning Depths: Ember Chapel, Gate of Ash
+      The Sorcerer's Labyrinth: Hall of False Stone
+      The Obsidian Fortress: Outer Bailey, Barbican
+      The Obsidian Throne: Hall of Wards, The Shadow Gallery
+  Champions
+  - About one creature in eight is a champion.  It flickers red as it
+    moves and has double health, and its blows do half as much again.
+    Creatures a boss summons are never champions.
+  Drops
+  - A slain creature leaves something about one time in five: usually 10
+    gold, sometimes 5 arrows, now and then a potion.  A champion always
+    leaves something, most often a potion.  A drop lasts about eight
+    seconds (it blinks before it fades) and is gone when she leaves the
+    room.  The carrying limits still apply.
+  Journal pages
+  - Sixteen journal pages are hidden through the first eight levels, two
+    on each, left by the kingdom's people as it fell.  Walking onto one
+    shows it as a page.  Press fire to read on.  They tell how the kingdom
+    fell, and a few hold hints.
+  The ending's figures
+  - The credits now also show "Secrets found N of 21" (the 16 journal pages
+    and the 5 hidden walls) and "Times fallen".
+  Room for it
+  - The level block's tables were trimmed again to what the levels use
+    (20 rooms, 20 doors, 40 pickups, 48 spawns, 40 exits, 56 level sprites,
+    64-step tunes).  The new code sits at $87C8-$8FA7.  The journal pages
+    are kept in VRAM at $3F900.
+
+17.1: fix - the heartbeat flashed every red on the screen
+  The flash changed two of the palette's shared reds, which Kira's armour,
+  potions, red creatures and more also use.  The health bar now has two
+  reds of its own (same colours), and only those flash.
+
+17.2: fix - garbage in the message area (and a damaged panel)
+  Picking up a creature's drop mixed up which drop slot was being checked.
+  The rest of that frame looked at memory past the two drop slots as if it
+  held more drops.  If Kira stood on one of those "phantom" drops, she got
+  an extra pickup with a nonsense message number.  The banner then drew
+  random data across the message area and on into the rest of the panel.
+  The drop code now keeps the slot and the kind of drop apart.  A journal
+  page now also waits for any blit in progress before it is copied and
+  shown.
+
+18: first-time help pages
+  Three help pages, each shown once a game, in the story-page style:
+  - Offering Shrines: the first time Kira touches a gold-crystal (offering)
+    shrine, before the offering screen opens.  What it offers for gold, and
+    that it is also a checkpoint that heals once.
+  - Shrines: the first time she touches a cyan-crystal shrine.  It heals and
+    cures poison once, and every touch makes it her checkpoint.
+  - The Price of Falling: the first time she falls and the shrine brings her
+    back.  It takes a quarter of her gold, never less than 10, and with
+    fewer than 10 gold the quest is over.
+  In practice all three come up in the Forgotten Crypt.  Press fire to
+  close a page.  The pages (tools/story.py, TUTORIAL) sit in VRAM at
+  $3EC00, loaded with the Crypt.
+
+19: polish
+  - The test keys are gone (1-5 health and mana, 6 every spell).
+  - Pause: P or START holds everything (music too) with "Paused: press P
+    or Start" in the message area.  Either key again carries on.
+  - R reads again the journal pages found on the level she is on, one
+    after another.  ("No journal pages found here" if there are none.)
+    Pages from other levels are read again by going back to that level.
+  - Hit-stop: when a blow lands on a creature the action holds for 2
+    frames, a kill for 5 and a champion's death for 9.  Music plays on.
+  - A blow of 12 or more (lava, a champion knight, a boss) shakes the
+    screen for a moment.
+  - The automap (M) shows the level's name and, where the level has
+    them, "Pages found / pages here".
+  - A boss's death plays a victory fanfare.
+  - The first time Kira enters the room with a level's stair down: "A
+    stair down: step on it".  (Once a game.)
+  - Difficulty on the title screen: left or right picks Normal or Hard (the
+    chosen one is lit gold; it stays chosen after a game ends).  Hard: one
+    creature in four is a champion (Normal one in eight), every creature's
+    blow does half as much again, and drops come half as often.  Shrines
+    and offerings work the same.  The picture is a little shorter to make
+    room for the choice.
+  Room for it
+  - Level tables trimmed again (18 rooms, 16 doors, 32 pickups, 36 exits,
+    50 level sprites, 192 tile ids); new state moved to plain RAM.  New
+    code at $85F0-$8FD3.
+
+19.1: centring
+  - The title's prompt reads "Press Fire to Begin", and "Normal" and "Hard"
+    are centred under it.
+  - The automap's level name and "Journal Pages n/m" are centred.
+
+19.2: the automap's heading moves to the message bar
+  The level name and "Journal Pages n/m" no longer sit on top of the map
+  (most levels' maps fill the whole view).  The message bar shows the
+  level's name, then every two seconds or so switches to "Journal Pages
+  n/m" and back.  A level with no pages (the Throne) shows only its name.
+
+20: the whole game as an XEX
+  SOTD.XEX is now the complete game, the same as the cartridge, for
+  machines with extended RAM.  (The old SOTD.XEX held only the Crypt.)
+  Needs
+  - VBXE, as before, and 12 banks (192K) of extended RAM in the common
+    "Rambo" layout (PORTB bits 2, 3, 5 and 6): a 320K XL/XE, 576K, 1MB,
+    Ultimate 1MB and the like.  A stock 130XE (64K extended) is too small.
+    Without enough, the XEX prints "NEEDS 320K OR MORE (256K EXTENDED)" and
+    stops.
+  - Load it from FujiNet, or from a DOS that leaves extended RAM alone.
+    A RAM disk, or SpartaDOS X set to use extended memory, would be
+    overwritten.
+  How it works
+  - All 9 levels (550K) are crunched (LZSS, 512-byte history) to 191K and
+    loaded straight into 12 banks of extended RAM as the XEX loads.  A
+    small loader in page 6 finds the banks first (each must be a separate
+    16K) and selects each in turn.
+  - The core graphics (title picture, sprites, panel, fonts) are crunched
+    too: 130K to 60K.  The XEX is 285K (the cartridge's 1MB holds the same
+    game uncrunched).
+  - Going down or up the stairs unpacks the level from the banks into RAM
+    and VRAM, the same chunks the cartridge copies.  It takes a moment
+    longer than the cartridge.
+  - At 19,200 baud a 285K XEX takes a few minutes to load, so use FujiNet's
+    high-speed SIO.
+  Building
+  - build.sh makes both: build/sotd.car (and .rom) as before, and
+    build/sotd_full.xex (assembled with -d:XFULL=1; tools/make_xfull.py
+    crunches the levels and the boot chunks).  The bosses' overlays are
+    assembled again against the XEX's own labels.
+
+20.1: blitter safety (the garbled "Torn Page")
+  The test harness can now run the blitter at a realistic speed instead of
+  finishing each blit instantly.  At that speed it caught two places that
+  start writing a new blit list into VRAM while the blitter may still be
+  reading the previous one:
+  - the per-frame sprite and fog list (built each frame at $400),
+  - the batched lists at $100 (messages, map, inventory, story pages).
+  Both now wait for the blitter first.  On real hardware a busy room could
+  let the blitter still be drawing while the next list was written.  The
+  result is garbage on screen like the journal page in Bloomroot Hall.
+
+20.2: a wisp's bolt blinds
+  A wisp's crystal bolt now has its own type (PT_WBOLT).  It looks and hurts
+  the same (8), but when one hits, Kira is blinded for 10 seconds: she sees
+  only 2 tiles around her (a radius of 2.5).  Nothing further away is drawn
+  or explored until her sight comes back.  Another hit restarts the 10
+  seconds.  Imps' and mages' bolts, and spells a crystal shield sends back,
+  don't blind.
+
+20.3: Grotto mirrors turn once a second
+  Walking into a mirror turned it every frame she pushed, so it spun.  Now a
+  mirror turns at most once a second (GR_MTURN = 60 frames in
+  src/lvl_grotto.s), however long she keeps walking into it.
+  Test cartridge: SOTD_GROTTO_TEST.CAR is the Crystal Grotto alone.  Its
+  first room has Heal, Frost, Shield and Lightning, the Silver Sword,
+  Reinforced Armour, the small amulet and 30 gold.
